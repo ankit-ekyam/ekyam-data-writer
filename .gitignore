@@ -1,0 +1,16 @@
+venv/
+venvws/
+__pycache__/
+*.pyc
+.DS_Store
+.env
+scripts/
+*.pem
+.vscode
+.claude/
+.agent
+# Local development tooling (not for production)
+docker-compose.kafka.yml
+test_producer_scayle_entity.py
+seed_scayle_templates.py
+tmp/

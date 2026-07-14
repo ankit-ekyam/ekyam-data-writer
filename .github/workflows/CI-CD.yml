@@ -1,0 +1,24 @@
+name: Ekyam CI/CD
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Branch to run on'
+        required: false
+        default: 'main'
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  call-shared-workflow:
+    uses: EKyam-ai/common-cicd/.github/workflows/ci-cd.yml@main
+    secrets:
+      GH_PAT: ${{ secrets.GH_PAT }}
+      GCP_SA_KEY_JSON: ${{ secrets.GCP_SA_KEY_JSON }}
+      GAR_LOCATION: ${{ secrets.GAR_LOCATION }}
+      GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}

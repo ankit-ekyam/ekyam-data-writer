@@ -1,0 +1,104 @@
+{
+  "connector": {
+    "name": "Fluent Commerce",
+    "machine_name": "fluent_commerce",
+    "tribe": "oms",
+    "system_name": "oms",
+    "system_short_code": "FLUENT"
+  },
+  "auth": {
+    "type": "oauth2",
+    "credentials": [
+      "clientId",
+      "clientSecret",
+      "username",
+      "password",
+      "scope",
+      "env"
+    ],
+    "encrypted": true
+  },
+  "api": {
+    "base_url": "https://ayatadev.sandbox.api.fluentretail.com/api/v4.1",
+    "graphql_url": "https://ayatadev.sandbox.api.fluentretail.com/api/graphql"
+  },
+  "transform": {
+    "primary_key": "id",
+    "external_id_source": "ref",
+    "collections": [
+      {
+        "name": "orders"
+      },
+      {
+        "name": "return"
+      },
+      {
+        "name": "fulfilment"
+      }
+    ]
+  },
+  "writer": {
+    "destination": "fluent_commerce",
+    "graphql": {
+      "enabled": true,
+      "mutations": {
+        "orders": {
+          "mutation": "createOrder",
+          "input_key": "input",
+          "input_type": "CreateOrderInput"
+        },
+        "return": {
+          "mutation": "createReturn",
+          "input_key": "input",
+          "input_type": "CreateReturnInput"
+        }
+      }
+    },
+    "field_mappings": {
+      "orders": {
+        "root": {
+          "ref": "order_id",
+          "type": "order_type",
+          "totalPrice": "total_price",
+          "customer.id": "customer.id",
+          "retailer.id": "business_entity.id",
+          "fulfilmentChoice.deliveryAddress.ref": "order_id",
+          "fulfilmentChoice.deliveryAddress.name": "shipping_address.receiver_name",
+          "fulfilmentChoice.deliveryAddress.street": "shipping_address.street",
+          "fulfilmentChoice.deliveryAddress.city": "shipping_address.city",
+          "fulfilmentChoice.deliveryAddress.state": "shipping_address.state",
+          "fulfilmentChoice.deliveryAddress.postcode": "shipping_address.zip_code",
+          "fulfilmentChoice.deliveryAddress.country": "shipping_address.country",
+          "fulfilmentChoice.deliveryType": "delivery_type"
+        },
+        "items": {
+          "ref": "variant_id",
+          "productRef": "sku",
+          "quantity": "quantity",
+          "price": "price_per_unit",
+          "currency": "currency"
+        }
+      },
+      "return": {
+        "root": {
+          "ref": "return_id",
+          "orderRef": "order_id",
+          "reason": "reason",
+          "retailer.id": "business_entity.id"
+        },
+        "items": {
+          "ref": "variant_id",
+          "quantity": "quantity"
+        }
+      },
+      "fulfilment": {
+        "root": {
+          "ref": "fulfilment_id",
+          "orderRef": "order_id",
+          "location.id": "location.id",
+          "status": "status"
+        }
+      }
+    }
+  }
+}

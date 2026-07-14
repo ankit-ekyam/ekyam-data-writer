@@ -1,0 +1,20 @@
+name: UAT-Env-Workflow
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag_format:
+        description: 'Image tag format'
+        required: true
+        type: choice
+        options:
+          - 'branch-sha'
+          - 'development'
+          - 'uat'   # 👈 ADD THIS LINE
+
+jobs:
+  build:
+    uses: EKyam-ai/common-cicd/.github/workflows/ci-cd2.yml@main
+    with:
+      tag_format: ${{ github.event.inputs.tag_format }}
+    secrets: inherit
