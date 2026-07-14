@@ -93,6 +93,9 @@ class WooCommerceWriterPlugin(IWriterPlugin):
         try:
             payload = data[0] if isinstance(data, list) and len(data) > 0 else data
             
+            import logging
+            logging.warning(f"[WooCommerce Writer] Payload type: {type(payload)}, webhook_source: {webhook_source}")
+
             # WooCommerce requires product_id or sku for each line item.
             # If a line item is a "custom" item from Shopify without a mapped product, we provide a fallback.
             if isinstance(payload, dict) and "line_items" in payload:
@@ -101,8 +104,10 @@ class WooCommerceWriterPlugin(IWriterPlugin):
                         item["sku"] = "custom-item"
 
             # Set 'created_via' so that WooCommerce displays the correct Origin in the Orders list
-            if isinstance(payload, dict) and webhook_source and "created_via" not in payload:
-                payload["created_via"] = webhook_source.capitalize()
+            if isinstance(payload, dict):
+                # Always force Shopify as origin for WooCommerce orders if not explicitly set
+                payload["created_via"] = "Shopify"
+                logging.warning(f"[WooCommerce Writer] Forced created_via: {payload['created_via']}")
 
             if operation == "create":
                 response = wcapi.post(endpoint, payload)
