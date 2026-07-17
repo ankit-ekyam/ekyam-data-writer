@@ -7,7 +7,7 @@ from abc import ABC, abstractmethod
 from typing import Callable, Dict, List, Optional, Any
 from time import sleep
 from kafka import KafkaConsumer, TopicPartition, OffsetAndMetadata, ConsumerRebalanceListener
-from kafka.errors import KafkaError, NoBrokersAvailable
+from kafka.errors import KafkaError
 from kafka.coordinator.assignors.sticky.sticky_assignor import StickyPartitionAssignor
 from kafka.coordinator.assignors.range import RangePartitionAssignor
 from kafka.coordinator.assignors.roundrobin import RoundRobinPartitionAssignor
@@ -34,12 +34,9 @@ class OffsetRebalanceListener(ConsumerRebalanceListener):
         self._consumer = consumer
 
     def on_partitions_revoked(self, revoked):
-        # Commit current offsets before partitions are revoked
-        try:
-            self._consumer.commit()
-            logger.info(f"Committed offsets before revoke for: {revoked}")
-        except Exception as e:
-            logger.error(f"Error committing on revoke: {e}")
+        # We commit every message during processing; blocking commit here
+        # causes 'Cannot block on net.run() from the IO thread itself'
+        logger.info(f"Partitions revoked: {revoked}")
 
     def on_partitions_assigned(self, assigned):
         allow_replay = os.getenv("KAFKA_ALLOW_REPLAY", "false").lower() == "true"
@@ -224,10 +221,10 @@ class EntityConsumer:
 
                 # Subscribe to topics or pattern
                 if pattern:
-                    consumer.subscribe(pattern=re.compile(pattern), listener=listener)
+                    consumer.subscribe(pattern=re.compile(pattern))
                     logger.info(f"Subscribed to pattern: {pattern}")
                 elif topics:
-                    consumer.subscribe(topics=topics, listener=listener)
+                    consumer.subscribe(topics=topics)
                     logger.info(f"Subscribed to topics: {topics}")
                 else:
                     raise ValueError("Either topics or pattern must be provided")
@@ -235,7 +232,7 @@ class EntityConsumer:
                 logger.info(f"Kafka consumer connected on attempt {attempt}")
                 return consumer
                 
-            except NoBrokersAvailable as e:
+            except Exception as e:
                 logger.warning(
                     f"No brokers available (attempt {attempt}/{self.config.connection_retries})"
                 )
@@ -244,7 +241,7 @@ class EntityConsumer:
                 else:
                     raise
         
-        raise NoBrokersAvailable("Failed to connect to Kafka brokers")
+        raise Exception("Failed to connect to Kafka brokers")
     
     def register_handler(self, topic_pattern: str, handler: MessageHandler):
         """Register a handler for a specific topic pattern."""
@@ -458,14 +455,14 @@ class EntityConsumer:
                         pending_offset = msg.offset + 1
                         processed += 1
                         if processed % commit_every == 0:
-                            self.consumer.commit({tp: OffsetAndMetadata(offset=pending_offset, metadata="", leader_epoch=-1)})
+                            self.consumer.commit({tp: OffsetAndMetadata(offset=pending_offset, metadata="")})
                             logger.info(f"[KAFKA-OPT] writer batch-commit: {topic} p{tp.partition} "
                                         f"offset={pending_offset} (every {commit_every} msgs)")
                             pending_offset = None
 
                     # Final commit for this partition's poll batch (Gap 9).
                     if pending_offset is not None:
-                        self.consumer.commit({tp: OffsetAndMetadata(offset=pending_offset, metadata="", leader_epoch=-1)})
+                        self.consumer.commit({tp: OffsetAndMetadata(offset=pending_offset, metadata="")})
                         logger.info(f"[KAFKA-OPT] writer batch-commit (flush): {topic} p{tp.partition} "
                                     f"offset={pending_offset}")
                     if processed:

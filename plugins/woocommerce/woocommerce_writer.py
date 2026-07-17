@@ -1,7 +1,5 @@
 import logging
 import requests
-from requests.adapters import HTTPAdapter
-from urllib3.util.retry import Retry
 from typing import Any, Dict, List, Optional, Union
 
 from ..registry import register_writer
@@ -9,24 +7,6 @@ from ..writer_strategy import IWriterPlugin
 
 logger = logging.getLogger(__name__)
 
-def _build_retry_session(
-    retries: int = 3,
-    backoff_factor: float = 0.3,
-    status_forcelist: tuple = (429, 500, 502, 503, 504),
-) -> requests.Session:
-    """Build a requests.Session with automatic retry + exponential backoff."""
-    session = requests.Session()
-    retry = Retry(
-        total=retries,
-        backoff_factor=backoff_factor,
-        status_forcelist=status_forcelist,
-        allowed_methods=["GET", "PUT", "DELETE"],
-        raise_on_status=False,
-    )
-    adapter = HTTPAdapter(max_retries=retry)
-    session.mount("https://", adapter)
-    session.mount("http://", adapter)
-    return session
 
 @register_writer("woocommerce")
 class WooCommerceWriterPlugin(IWriterPlugin):
@@ -93,8 +73,7 @@ class WooCommerceWriterPlugin(IWriterPlugin):
         try:
             payload = data[0] if isinstance(data, list) and len(data) > 0 else data
             
-            import logging
-            logging.warning(f"[WooCommerce Writer] Payload type: {type(payload)}, webhook_source: {webhook_source}")
+            logger.warning(f"[WooCommerce Writer] Payload type: {type(payload)}, webhook_source: {webhook_source}")
 
             # WooCommerce requires product_id or sku for each line item.
             # If a line item is a "custom" item from Shopify without a mapped product, we provide a fallback.
@@ -103,11 +82,23 @@ class WooCommerceWriterPlugin(IWriterPlugin):
                     if not item.get("product_id") and not item.get("sku"):
                         item["sku"] = "custom-item"
 
+            # Prevent webhook loop by checking and setting a custom meta_data flag
+            if isinstance(payload, dict):
+                meta_data = payload.get("meta_data", [])
+                if isinstance(meta_data, list):
+                    if any(m.get("key") == "_ekyam_synced" for m in meta_data):
+                        logger.warning(f"[WooCommerce Writer] Skipping push to prevent webhook loop for entity: {entity}")
+                        return {"status": "success", "message": "skipped to prevent loop"}
+                    
+                    # Add the loop breaker flag
+                    meta_data.append({"key": "_ekyam_synced", "value": "true"})
+                    payload["meta_data"] = meta_data
+
             # Set 'created_via' so that WooCommerce displays the correct Origin in the Orders list
             if isinstance(payload, dict):
                 # Always force Shopify as origin for WooCommerce orders if not explicitly set
                 payload["created_via"] = "Shopify"
-                logging.warning(f"[WooCommerce Writer] Forced created_via: {payload['created_via']}")
+                logger.warning(f"[WooCommerce Writer] Forced created_via: {payload['created_via']}")
 
             if operation == "create":
                 response = wcapi.post(endpoint, payload)

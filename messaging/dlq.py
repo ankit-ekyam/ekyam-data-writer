@@ -16,7 +16,7 @@ from time import sleep
 from typing import Optional, Any
 
 from kafka import KafkaProducer
-from kafka.errors import NoBrokersAvailable
+
 
 from .kafka_config import KafkaConfig
 
@@ -97,7 +97,7 @@ class DLQPublisher:
                 self._producer = KafkaProducer(**prod_kwargs)
                 logger.info(f"DLQ producer connected (topic={self.topic})")
                 return self._producer
-            except NoBrokersAvailable:
+            except Exception:
                 if attempt < self.config.connection_retries:
                     sleep(self.config.connection_retry_delay)
                 else:
